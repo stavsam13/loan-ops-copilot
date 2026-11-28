@@ -2,8 +2,8 @@
 
 - **Feature:** guardrails (small tooling change; inception and breakdown compressed into this spec, as `CLAUDE.md` allows)
 - **Branch:** `chore/ci-and-pr-gates`
-- **PR:** (link when opened)
-- **Status:** in progress
+- **PR:** https://github.com/stavsam13/loan-ops-copilot/pull/3
+- **Status:** in review
 
 ## Goal
 
@@ -11,7 +11,7 @@ The repo rules in `CLAUDE.md` and `docs/workflow.md` (tests pass before a PR, ne
 
 ## Acceptance criteria
 
-- [ ] **AC1:** Given a PR that touches `services/loan-service/**` (or the CI workflow), when CI runs, then it runs `mvn -B verify` on Java 25 for the loan-service, and the aggregate `ci-ok` job fails if it fails.  
+- [x] **AC1:** Given a PR that touches `services/loan-service/**` (or the CI workflow), when CI runs, then it runs `mvn -B verify` on Java 25 for the loan-service, and the aggregate `ci-ok` job fails if it fails.  
   Test: `.github/workflows/ci.yml` (proven by the CI run on this PR; see Implementation notes)
 - [ ] **AC2:** Given a PR that touches no area with code (for example docs only), when CI runs, then area jobs are skipped and `ci-ok` passes, so `ci-ok` can be a required check without blocking docs PRs.  
   Test: `ci.yml` `changes` job + `ci-ok` job; this PR's own run
@@ -29,7 +29,7 @@ The repo rules in `CLAUDE.md` and `docs/workflow.md` (tests pass before a PR, ne
   Test: `test-pre-pr-gate.sh` cases `pr-docs-only`, `pr-area-without-code`
 - [x] **AC9:** Given uncommitted changes to tracked files, then `gh pr create` is blocked (the tests would run on code that isn't in the PR).  
   Test: `test-pre-pr-gate.sh` case `pr-dirty-tree`
-- [ ] **AC10:** CI also runs the hook's test script, so the hook can't silently break.  
+- [x] **AC10:** CI also runs the hook's test script, so the hook can't silently break.  
   Test: `ci.yml` job `hooks`
 
 ## Test plan
@@ -67,5 +67,6 @@ The repo rules in `CLAUDE.md` and `docs/workflow.md` (tests pass before a PR, ne
 
 - Hook tests written first: 24 blocking cases failed against an empty hook, and all 34 cases pass after implementation, on macOS bash 3.2 and with `init.defaultBranch=master`.
 - `push` only counts as the git subcommand when it is the first non-option word after `git` (handles `git -C dir push`), so `git commit -m "fix push to main"` is not blocked. No `set -u`, because macOS bash 3.2 treats empty arrays as unbound.
-- AC1, AC2 and AC10 are proven by the CI run on this PR. This machine has no `mvn`, Java 21 and no running Docker, so loan-service `mvn verify` could not run locally; this PR doesn't touch `services/loan-service`, so the hook didn't need to run it.
-- Expected: the `loan-service` job is the first-ever build of the draft service on Java 25 and may fail (grilling #1). A failure here is tracked as the first Phase 1 slice, not fixed in this PR.
+- AC1 and AC10 are proven by the CI run on this PR. This machine has no `mvn`, Java 21 and no running Docker, so loan-service `mvn verify` could not run locally; this PR doesn't touch `services/loan-service`, so the hook didn't need to run it.
+- CI run on PR #3 (run 46160664949): all jobs green. `loan-service` compiled 14 sources on Java 25 and built the jar, but reported "No tests to run", so the draft compiles and no build-fix slice is needed; Phase 1 starts on tests. `hooks`: 34/34 on Ubuntu.
+- AC2 (docs-only PR skips area jobs, `ci-ok` passes) is not proven yet: this PR touches `ci.yml`, so every job ran. The first docs-only PR after merge (for example #2 once updated with `main`) proves it.
