@@ -86,6 +86,12 @@ Before opening the PR, run and record:
 - [ ] Self-review of the full diff: no debug code, no secrets, no unrelated changes
 - [ ] Docs and the slice spec updated
 
+### How this is enforced
+
+- **CI** (`.github/workflows/ci.yml`) runs on every PR to `main`. Area jobs run only for the areas a PR touches; the aggregate **`ci-ok`** job is the check to require in branch protection.
+- **Claude Code hook** (`.claude/hooks/pre-pr-gate.sh`, registered in `.claude/settings.json`) blocks AI sessions from pushing to `main`, force-pushing, or running `gh pr create` with a base other than `main`, a dirty tree, or failing tests in any touched area. If a touched area's tooling is missing (for example Java 25 or Docker), the PR is blocked too. Its tests: `bash .claude/hooks/test-pre-pr-gate.sh`.
+- **Branch protection** on `main` (set by the owner) is the enforcement that applies to everyone, humans included.
+
 ## 6. Pull request
 
 - Push the branch and open a PR with **base `main`**, using `.github/pull_request_template.md`.
