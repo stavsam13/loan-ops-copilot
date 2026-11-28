@@ -1,0 +1,91 @@
+name: CI
+
+# Always runs on PRs to main, so the aggregate `ci-ok` job can be a required check without
+# blocking docs-only PRs. The `changes` job decides which area jobs run.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      loan-service: ${{ steps.detect.outputs.loan-service }}
+      hooks: ${{ steps.detect.outputs.hooks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: detect
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then base="$BASE_SHA"; else base="$BEFORE_SHA"; fi
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            files=$(git ls-files)   # first push or unknown base: treat everything as changed
+          else
+            files=$(git diff --name-only "$base"...HEAD)
+          fi
+          echo "Changed files:"; echo "$files"
+          touched() { echo "$files" | grep -Eq "$1" && echo true || echo false; }
+          echo "loan-service=$(touched '^(services/loan-service/|\.github/workflows/ci\.yml$)')" >> "$GITHUB_OUTPUT"
+          echo "hooks=$(touched '^(\.claude/|\.github/workflows/ci\.yml$)')" >> "$GITHUB_OUTPUT"
+          # agent/, ui/ and evals/ get jobs once those directories have code.
+
+  loan-service:
+    needs: changes
+    if: needs.changes.outputs.loan-service == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/loan-service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: services/loan-service/pom.xml
+      - name: mvn verify
+        run: mvn -B -ntp verify
+
+  hooks:
+    needs: changes
+    if: needs.changes.outputs.hooks == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the Claude Code pre-PR hook
+        run: bash .claude/hooks/test-pre-pr-gate.sh
+
+  # The one check to mark as required in branch protection. Skipped area jobs count as passing.
+  ci-ok:
+    needs: [changes, loan-service, hooks]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: All required jobs passed or were skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) echo "A job ended with: $r"; exit 1 ;; esac
+          done
